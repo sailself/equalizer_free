@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.quieteq.app.core.ThemePalette
 import com.quieteq.app.data.DataStoreSettingsRepository
@@ -91,6 +93,36 @@ class NavigationTest {
             compose.onNodeWithText(label(R.string.nav_settings)).performClick()
             compose.onNodeWithContentDescription(label(R.string.show_media_volume)).performScrollTo().performClick()
             compose.waitUntil(10_000) { runBlocking { repo.loadSettings().showVolume != original } }
+        } finally {
+            runBlocking { repo.importBackup(backup) }
+            scope.cancel()
+        }
+    }
+
+    @Test fun evaKeepsBandSelectionAndGainControlsAccessible() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val repo = DataStoreSettingsRepository(compose.activity.applicationContext, scope)
+        val backup = runBlocking { repo.exportBackup() }
+        val original = runBlocking { repo.loadSettings() }
+        try {
+            awaitSound()
+            compose.onNodeWithText(label(R.string.nav_settings)).performClick()
+            compose.onNodeWithText(label(R.string.palette_eva)).performScrollTo().performClick()
+            compose.waitUntil(10_000) { runBlocking { repo.loadSettings().palette == ThemePalette.EVA } }
+            compose.onNodeWithText(label(R.string.palette_eva)).assertIsSelected()
+            assertEquals(original.audio, runBlocking { repo.loadSettings().audio })
+            compose.onNodeWithText(label(R.string.nav_sound)).performClick()
+            val band = compose.onNodeWithContentDescription(label(R.string.frequency_hz, 250))
+            band.performScrollTo().performClick()
+            band.assertIsSelected()
+            val target = if (original.audio.gains[3] == 3.5f) -3.5f else 3.5f
+            compose.onNodeWithContentDescription(label(R.string.gain_slider, 250))
+                .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(target) }
+            compose.waitUntil(10_000) { runBlocking { repo.loadSettings().audio.gains[3] == target } }
+            compose.onNodeWithContentDescription(label(R.string.equalizer_enabled)).performScrollTo().performClick()
+            compose.waitUntil(10_000) { runBlocking { repo.loadSettings().audio.eqEnabled != original.audio.eqEnabled } }
+            compose.onNodeWithText(label(R.string.nav_profiles)).performClick()
+            compose.onNodeWithText(label(R.string.starting_points)).assertIsDisplayed()
         } finally {
             runBlocking { repo.importBackup(backup) }
             scope.cancel()

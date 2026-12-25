@@ -15,7 +15,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,6 +68,7 @@ internal fun ThemeOptions(
                 ThemePalette.OCEAN -> R.string.palette_ocean
                 ThemePalette.FOREST -> R.string.palette_forest
                 ThemePalette.LAVENDER -> R.string.palette_lavender
+                ThemePalette.EVA -> R.string.palette_eva
             }
             FilterChip(
                 selected = palette == option,
@@ -115,7 +115,7 @@ internal fun LanguagePicker() {
     val label = stringResource(R.string.language)
     Text(label, style = MaterialTheme.typography.bodyMedium)
     Box {
-        OutlinedButton(
+        EqOutlinedButton(
             onClick = { expanded = true },
             modifier = Modifier.semantics { contentDescription = label },
         ) {

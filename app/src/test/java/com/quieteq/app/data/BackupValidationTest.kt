@@ -41,6 +41,13 @@ class BackupValidationTest {
             showVolume = false, showReverb = true, palette = ThemePalette.OCEAN)
         assertEquals(original, parseBackup(encodeBackup(original)))
     }
+    @Test fun evaPaletteRoundTripsInVersionTwoBackup() {
+        val settings = AppSettings(profiles = defaultProfiles, palette = ThemePalette.EVA)
+        val backup = encodeBackup(settings)
+        assertTrue(backup.startsWith("""{"version":2,"settings":"""))
+        assertTrue(backup.contains("\"palette\":\"EVA\""))
+        assertEquals(settings, parseBackup(backup))
+    }
     @Test fun originalPaletteKeepsVersionOneBackupCompatible() {
         val original = AppSettings(profiles = defaultProfiles, theme = ThemeMode.LIGHT)
         val versionOne = encodeBackup(original)

@@ -1,10 +1,24 @@
 package com.quieteq.app.ui
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.quieteq.app.R
 import com.quieteq.app.core.ThemePalette
 
 private data class Palette(val light: ColorScheme, val dark: ColorScheme)
@@ -173,12 +187,104 @@ private val Lavender = Palette(
     ),
 )
 
+private val Eva = Palette(
+    light = tintedScheme(
+        base = Original.light,
+        accent = 0xFFA94000,
+        onAccent = 0xFFFFFFFF,
+        accentContainer = 0xFFFFD2A8,
+        onAccentContainer = 0xFF421900,
+        background = 0xFFF5EAD5,
+        surface = 0xFFFFF8EA,
+        text = 0xFF271711,
+        mutedText = 0xFF654C3F,
+        outline = 0xFF826351,
+    ).copy(
+        secondary = Color(0xFF006545), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFBCEBD0), onSecondaryContainer = Color(0xFF003322),
+        tertiary = Color(0xFF865000), onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFFFDEA0), onTertiaryContainer = Color(0xFF412600),
+        surfaceVariant = Color(0xFFEDE0CB),
+        error = Color(0xFFB71E26), onError = Color.White,
+        errorContainer = Color(0xFFFFDAD5), onErrorContainer = Color(0xFF490009),
+    ),
+    dark = tintedScheme(
+        base = Original.dark,
+        accent = 0xFFF08724,
+        onAccent = 0xFF200D00,
+        accentContainer = 0xFF49220B,
+        onAccentContainer = 0xFFFFC28B,
+        background = 0xFF060405,
+        surface = 0xFF0B0607,
+        text = 0xFFF4E8DC,
+        mutedText = 0xFFC4AA99,
+        outline = 0xFF96705B,
+    ).copy(
+        secondary = Color(0xFF5EE39B), onSecondary = Color(0xFF002515),
+        secondaryContainer = Color(0xFF103D29), onSecondaryContainer = Color(0xFF9AF7C6),
+        tertiary = Color(0xFFFFA31A), onTertiary = Color(0xFF281600),
+        tertiaryContainer = Color(0xFF472B00), onTertiaryContainer = Color(0xFFFFD998),
+        surfaceVariant = Color(0xFF12090A),
+        error = Color(0xFFFF6666), onError = Color(0xFF350003),
+        errorContainer = Color(0xFF511217), onErrorContainer = Color(0xFFFFB9B6),
+    ),
+)
+
 internal fun quietEqColorScheme(palette: ThemePalette, dark: Boolean): ColorScheme {
     val colors = when (palette) {
         ThemePalette.ORIGINAL -> Original
         ThemePalette.OCEAN -> Ocean
         ThemePalette.FOREST -> Forest
         ThemePalette.LAVENDER -> Lavender
+        ThemePalette.EVA -> Eva
     }
     return if (dark) colors.dark else colors.light
+}
+
+internal val LocalEva = staticCompositionLocalOf { false }
+
+private val EvaShapes = Shapes(
+    extraSmall = CutCornerShape(2.dp),
+    small = CutCornerShape(4.dp),
+    medium = CutCornerShape(6.dp),
+    large = CutCornerShape(10.dp),
+    extraLarge = CutCornerShape(14.dp),
+)
+
+private val EvaFont = FontFamily(Font(R.font.barlow_condensed_bold, FontWeight.Bold))
+
+private fun TextStyle.condensed() = copy(
+    fontFamily = EvaFont,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = 0.5.sp,
+)
+
+private val EvaTypography = Typography().run {
+    Typography(
+        displayLarge = displayLarge.condensed(),
+        displayMedium = displayMedium.condensed(),
+        displaySmall = displaySmall.condensed(),
+        headlineLarge = headlineLarge.condensed(),
+        headlineMedium = headlineMedium.condensed(),
+        headlineSmall = headlineSmall.condensed(),
+        titleLarge = titleLarge.condensed(),
+        titleMedium = titleMedium.condensed(),
+        titleSmall = titleSmall.condensed(),
+        labelLarge = labelLarge.condensed(),
+        labelMedium = labelMedium.condensed(),
+        labelSmall = labelSmall.copy(fontFamily = FontFamily.Monospace),
+    )
+}
+
+@Composable
+internal fun QuietEqTheme(palette: ThemePalette, dark: Boolean, content: @Composable () -> Unit) {
+    val eva = palette == ThemePalette.EVA
+    CompositionLocalProvider(LocalEva provides eva) {
+        MaterialTheme(
+            colorScheme = quietEqColorScheme(palette, dark),
+            shapes = if (eva) EvaShapes else MaterialTheme.shapes,
+            typography = if (eva) EvaTypography else MaterialTheme.typography,
+            content = content,
+        )
+    }
 }
