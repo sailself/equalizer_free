@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Quiet EQ</string>
+    <string name="eva_sound" translatable="false">音響制御</string>
+    <string name="eva_profiles" translatable="false">音響記録</string>
+    <string name="eva_settings" translatable="false">環境設定</string>
+    <string name="eva_hz" translatable="false">Hz</string>
     <string name="nav_sound">Sound</string>
     <string name="nav_profiles">Profiles</string>
     <string name="nav_settings">Settings</string>
@@ -17,6 +21,7 @@
     <string name="palette_ocean">Ocean</string>
     <string name="palette_forest">Forest</string>
     <string name="palette_lavender">Lavender</string>
+    <string name="palette_eva" translatable="false">EVA</string>
     <string name="language">Language</string>
     <string name="language_device">Use device language</string>
     <string name="show_media_volume">Show media volume</string>

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -41,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quieteq.app.R
@@ -62,8 +64,8 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
-private fun hz(i: Int) = when (val f = BAND_FREQUENCIES_HZ[i]) { in 1000..16000 -> "${f / 1000}k"; else -> "$f" }
-private fun db(gain: Float, locale: Locale): String =
+internal fun hz(i: Int) = when (val f = BAND_FREQUENCIES_HZ[i]) { in 1000..16000 -> "${f / 1000}k"; else -> "$f" }
+internal fun db(gain: Float, locale: Locale): String =
     String.format(locale, if (gain > 0f) "%+.1f" else "%.1f", gain)
 
 @Composable
@@ -101,10 +103,13 @@ fun QuietEqApp(repository: DataStoreSettingsRepository, engine: AudioController,
             }
         }
     }
-    MaterialTheme(colorScheme = quietEqColorScheme(settings.palette, dark)) {
+    QuietEqTheme(settings.palette, dark) {
         Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                listOf(R.string.nav_sound, R.string.nav_profiles, R.string.nav_settings).forEachIndexed { index, label ->
+            val labels = listOf(R.string.nav_sound, R.string.nav_profiles, R.string.nav_settings)
+            if (LocalEva.current) {
+                EvaNavigation(page, labels) { page = it }
+            } else NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                labels.forEachIndexed { index, label ->
                     NavigationBarItem(selected = page == index, onClick = { page = index }, icon = { Icon(when(index) { 0 -> Icons.Default.GraphicEq; 1 -> Icons.Default.Bookmarks; else -> Icons.Default.Settings }, null) }, label = { Text(stringResource(label)) })
                 }
             }
@@ -124,7 +129,15 @@ fun QuietEqApp(repository: DataStoreSettingsRepository, engine: AudioController,
 }
 
 @Composable private fun Screen(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = { Spacer(Modifier.height(8.dp)); content(); Spacer(Modifier.height(12.dp)) })
+    val eva = LocalEva.current
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (eva) 12.dp else 20.dp),
+        verticalArrangement = Arrangement.spacedBy(if (eva) 10.dp else 16.dp),
+    ) {
+        Spacer(Modifier.height(if (eva) 0.dp else 8.dp))
+        content()
+        Spacer(Modifier.height(12.dp))
+    }
 }
 @Composable private fun Header(kicker: String, title: String, subtitle: String) {
     val locale = LocalConfiguration.current.locales[0]
@@ -135,11 +148,13 @@ fun QuietEqApp(repository: DataStoreSettingsRepository, engine: AudioController,
     }
 }
 @Composable private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    if (LocalEva.current) return EvaPanel(content)
     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 @Composable private fun SectionTitle(title: String, detail: String? = null) {
+    if (LocalEva.current) return EvaSectionTitle(title, detail)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
         if (detail != null) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -182,46 +197,69 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
     AudioBackend.MIXED -> R.string.backend_mixed
 })
 
+@Composable
+private fun PresetMenu(s: AppSettings, update: (AudioSettings) -> Unit) {
+    val a = s.audio
+    var presetMenu by remember { mutableStateOf(false) }
+    Box(if (LocalEva.current) Modifier.widthIn(max = 220.dp) else Modifier) {
+        EqOutlinedButton(onClick = { presetMenu = true }) {
+            if (!LocalEva.current) {
+                Icon(Icons.Default.GraphicEq, null)
+                Spacer(Modifier.width(8.dp))
+            }
+            val selected = s.profiles.find { it.id == s.selectedProfileId }
+            val matchingCurve = defaultProfiles.find { it.settings.gains == a.gains }
+            val name = when {
+                selected != null -> presetName(selected)
+                matchingCurve != null -> stringResource(R.string.preset_curve, presetName(matchingCurve))
+                else -> stringResource(R.string.custom_sound)
+            }
+            if (LocalEva.current) {
+                Text(name, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else Text(name)
+            Icon(Icons.Default.ArrowDropDown, null)
+        }
+        DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
+            defaultProfiles.forEach { preset ->
+                DropdownMenuItem(
+                    text = { Text(presetName(preset)) },
+                    onClick = { presetMenu = false; update(a.copy(gains = preset.settings.gains)) },
+                )
+            }
+        }
+    }
+}
+
 @Composable private fun SoundScreen(s: AppSettings, status: AudioStatus, modifier: Modifier, update: (AudioSettings) -> Unit, toggle: () -> Unit) {
     val a = s.audio
     val locale = LocalConfiguration.current.locales[0]
     var band by rememberSaveable { mutableIntStateOf(5) }
     val running = status.phase != EnginePhase.STOPPED && status.phase != EnginePhase.ERROR
     Screen(modifier) {
-        Header(stringResource(R.string.sound_kicker), stringResource(R.string.app_name), stringResource(R.string.sound_subtitle))
-        var presetMenu by remember { mutableStateOf(false) }
-        Box {
-            OutlinedButton(onClick = { presetMenu = true }) {
-                Icon(Icons.Default.GraphicEq, null)
-                Spacer(Modifier.width(8.dp))
-                val selected = s.profiles.find { it.id == s.selectedProfileId }
-                val matchingCurve = defaultProfiles.find { it.settings.gains == a.gains }
-                Text(when {
-                    selected != null -> presetName(selected)
-                    matchingCurve != null -> stringResource(R.string.preset_curve, presetName(matchingCurve))
-                    else -> stringResource(R.string.custom_sound)
-                })
-                Icon(Icons.Default.ArrowDropDown, null)
-            }
-            DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
-                defaultProfiles.forEach { preset ->
-                    DropdownMenuItem(
-                        text = { Text(presetName(preset)) },
-                        onClick = { presetMenu = false; update(a.copy(gains = preset.settings.gains)) },
-                    )
-                }
-            }
+        if (LocalEva.current) {
+            EvaHeader(0, stringResource(R.string.app_name)) { PresetMenu(s, update) }
+        } else {
+            Header(stringResource(R.string.sound_kicker), stringResource(R.string.app_name), stringResource(R.string.sound_subtitle))
+            PresetMenu(s, update)
         }
         Panel {
+            val engineInk = when (status.phase) {
+                EnginePhase.ACTIVE -> MaterialTheme.colorScheme.secondary
+                EnginePhase.ERROR, EnginePhase.DEGRADED, EnginePhase.CONTROL_LOST -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.primary
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .14f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.PowerSettingsNew, null, tint = MaterialTheme.colorScheme.primary) }
+                if (LocalEva.current) {
+                    Icon(Icons.Default.PowerSettingsNew, null, Modifier.size(34.dp), tint = engineInk)
+                } else Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .14f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.PowerSettingsNew, null, tint = MaterialTheme.colorScheme.primary) }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(if (running) R.string.engine_on else R.string.engine_off), fontWeight = FontWeight.SemiBold)
+                    val title = stringResource(if (running) R.string.engine_on else R.string.engine_off)
+                    if (LocalEva.current) EvaLabel(title, engineInk) else Text(title, fontWeight = FontWeight.SemiBold)
                     Text(statusMessage(status), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 val engineLabel = stringResource(R.string.audio_engine)
-                Switch(checked = running, onCheckedChange = { toggle() }, modifier = Modifier.semantics { contentDescription = engineLabel })
+                EqSwitch(checked = running, onCheckedChange = { toggle() }, modifier = Modifier.semantics { contentDescription = engineLabel })
             }
             if (status.backend != null || status.sessions > 0) {
                 val sessions = pluralStringResource(R.plurals.session_count, status.sessions, status.sessions)
@@ -243,7 +281,7 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
                     )
                 }
                 val eqLabel = stringResource(R.string.equalizer_enabled)
-                Switch(a.eqEnabled, { update(a.copy(eqEnabled = it)) }, modifier = Modifier.semantics { contentDescription = eqLabel })
+                EqSwitch(a.eqEnabled, { update(a.copy(eqEnabled = it)) }, modifier = Modifier.semantics { contentDescription = eqLabel })
             }
             if (mappedBands) {
                 val numbers = remember(locale) {
@@ -257,24 +295,40 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
                     Text(stringResource(R.string.device_gain_range, db(min, locale), db(max, locale)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            EqGraph(a.gains, band, { band = it }) { i, gain -> update(a.copy(gains = a.gains.toMutableList().also { it[i] = gain })) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { BAND_FREQUENCIES_HZ.indices.forEach { i -> Text(hz(i), modifier = Modifier.clickable { band = i }.padding(vertical = 8.dp), color = if (i == band) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) } }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { band = (band - 1).coerceAtLeast(0) }, enabled = band > 0) { Icon(Icons.Default.ChevronLeft, stringResource(R.string.previous_band)) }
-                Column(Modifier.weight(1f)) {
-                    val frequency = BAND_FREQUENCIES_HZ[band]
-                    val label = if (frequency >= 1000) stringResource(R.string.frequency_khz, frequency / 1000) else stringResource(R.string.frequency_hz, frequency)
-                    Text(label, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(R.string.selected_band), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val setGain: (Int, Float) -> Unit = { i, gain ->
+                update(a.copy(gains = a.gains.toMutableList().also { it[i] = gain }))
+            }
+            if (LocalEva.current) {
+                EvaEqualizer(a.gains, band, { band = it }, setGain)
+            } else {
+                EqGraph(a.gains, band, { band = it }, setGain)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { BAND_FREQUENCIES_HZ.indices.forEach { i -> Text(hz(i), modifier = Modifier.clickable { band = i }.padding(vertical = 8.dp), color = if (i == band) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp) } }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { band = (band - 1).coerceAtLeast(0) }, enabled = band > 0) { Icon(Icons.Default.ChevronLeft, stringResource(R.string.previous_band)) }
+                    Column(Modifier.weight(1f)) {
+                        val frequency = BAND_FREQUENCIES_HZ[band]
+                        val label = if (frequency >= 1000) stringResource(R.string.frequency_khz, frequency / 1000) else stringResource(R.string.frequency_hz, frequency)
+                        Text(label, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.selected_band), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { band = (band + 1).coerceAtMost(9) }, enabled = band < 9) { Icon(Icons.Default.ChevronRight, stringResource(R.string.next_band)) }
+                    Text(stringResource(R.string.gain_db, db(a.gains[band], locale)), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
-                IconButton(onClick = { band = (band + 1).coerceAtMost(9) }, enabled = band < 9) { Icon(Icons.Default.ChevronRight, stringResource(R.string.next_band)) }
-                Text(stringResource(R.string.gain_db, db(a.gains[band], locale)), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
             val gainLabel = stringResource(R.string.gain_slider, BAND_FREQUENCIES_HZ[band])
-            Slider(value = a.gains[band], onValueChange = { v -> update(a.copy(gains = a.gains.toMutableList().also { it[band] = (v * 2).roundToInt() / 2f })) }, valueRange = -12f..12f, modifier = Modifier.semantics { contentDescription = gainLabel })
+            EqSlider(
+                value = a.gains[band],
+                onValueChange = { setGain(band, (it * 2).roundToInt() / 2f) },
+                valueRange = -12f..12f,
+                modifier = Modifier.semantics { contentDescription = gainLabel },
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { update(a.copy(gains = a.gains.toMutableList().also { it[band] = (it[band] - .5f).coerceAtLeast(-12f) })) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.gain_db, db(-0.5f, locale))) }
-                OutlinedButton(onClick = { update(a.copy(gains = a.gains.toMutableList().also { it[band] = (it[band] + .5f).coerceAtMost(12f) })) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.gain_db, db(0.5f, locale))) }
+                for (step in listOf(-.5f, .5f)) {
+                    EqOutlinedButton(
+                        onClick = { setGain(band, (a.gains[band] + step).coerceIn(-12f, 12f)) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.gain_db, db(step, locale))) }
+                }
             }
             TextButton(onClick = { update(a.copy(gains = List(BAND_COUNT) { 0f })) }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.reset_equalizer)) }
         }
@@ -327,7 +381,7 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
 @Composable private fun LevelControl(label: String, value: Float, range: ClosedFloatingPointRange<Float>, display: String, enabled: Boolean, onChange: (Float) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium); Text(if (enabled) display else stringResource(R.string.unavailable), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, enabled = enabled, modifier = Modifier.semantics { contentDescription = label })
+        EqSlider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, enabled = enabled, modifier = Modifier.semantics { contentDescription = label })
     }
 }
 @Composable private fun VolumePanel() {
@@ -361,14 +415,19 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
     var deleting by remember { mutableStateOf<Profile?>(null) }
     var assigning by remember { mutableStateOf<Profile?>(null) }
     Screen(modifier) {
-        Header(stringResource(R.string.profiles_kicker), stringResource(R.string.nav_profiles), stringResource(R.string.profiles_subtitle))
+        if (LocalEva.current) EvaHeader(1, stringResource(R.string.nav_profiles))
+        else Header(stringResource(R.string.profiles_kicker), stringResource(R.string.nav_profiles), stringResource(R.string.profiles_subtitle))
         Panel {
             SectionTitle(stringResource(R.string.starting_points), stringResource(R.string.presets_tag))
             Text(stringResource(R.string.presets_description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             defaultProfiles.forEach { preset ->
                 val name = presetName(preset); val gains = preset.settings.gains
                 Row(Modifier.fillMaxWidth().clickable { update(s.audio.copy(gains = gains)) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(12.dp)); Text(name, Modifier.weight(1f)); Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (LocalEva.current) EvaPresetCurve(gains)
+                    else Icon(Icons.Default.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(name, Modifier.weight(1f))
+                    Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -378,7 +437,10 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
                     SectionTitle(stringResource(R.string.your_profiles))
                     Text(stringResource(R.string.your_profiles_description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                FilledTonalButton(onClick = { creating = true }) {
+                FilledTonalButton(
+                    onClick = { creating = true },
+                    shape = if (LocalEva.current) RectangleShape else ButtonDefaults.filledTonalShape,
+                ) {
                     Icon(Icons.Default.Add, null)
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.save))
@@ -429,8 +491,8 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
             SectionTitle(stringResource(R.string.backup))
             Text(stringResource(R.string.backup_description), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.export_backup_button)) }
-                OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.import_backup_button)) }
+                EqOutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.export_backup_button)) }
+                EqOutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.import_backup_button)) }
             }
         }
     }
@@ -498,7 +560,7 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
                         Text(key, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val label = stringResource(R.string.assign_device, name)
-                    Switch(
+                    EqSwitch(
                         settings.assignments[key] == profile.id,
                         { checked -> scope.launch { repo.assignProfile(key, if (checked) profile.id else null) } },
                         modifier = Modifier.semantics { contentDescription = label },
@@ -515,7 +577,8 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
     val a = s.audio
     fun prefs(transform: (AppSettings) -> AppSettings) { scope.launch { repository.modifyPreferences(transform) } }
     Screen(modifier) {
-        Header(stringResource(R.string.settings_kicker), stringResource(R.string.nav_settings), stringResource(R.string.settings_subtitle))
+        if (LocalEva.current) EvaHeader(2, stringResource(R.string.nav_settings))
+        else Header(stringResource(R.string.settings_kicker), stringResource(R.string.nav_settings), stringResource(R.string.settings_subtitle))
         Panel {
             SectionTitle(stringResource(R.string.appearance))
             ThemeOptions(
@@ -565,5 +628,5 @@ private fun backendName(backend: AudioBackend): String = stringResource(when (ba
     }
 }
 @Composable private fun SettingSwitch(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium); Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }; Switch(checked, onChange, modifier = Modifier.semantics { contentDescription = title }) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium); Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }; EqSwitch(checked, onChange, modifier = Modifier.semantics { contentDescription = title }) }
 }

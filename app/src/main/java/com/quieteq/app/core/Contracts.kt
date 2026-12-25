@@ -13,7 +13,7 @@ enum class AttachmentMode { AUTO, PLAYERS_ONLY, GLOBAL }
 @Serializable
 enum class ThemeMode { DARK, LIGHT, SYSTEM }
 @Serializable
-enum class ThemePalette { ORIGINAL, OCEAN, FOREST, LAVENDER }
+enum class ThemePalette { ORIGINAL, OCEAN, FOREST, LAVENDER, EVA }
 
 @Serializable
 data class AudioSettings(

@@ -51,3 +51,19 @@ The deployed APK is `artifacts/live-20261125214715/Quiet-EQ-1.0-localized.apk`. 
 ```text
 918811e952d345292a60678e052553c4f78c3ca48a2363a06e31a92245c4a714
 ```
+
+## EVA theme
+
+Verified on the Pixel 9 Pro (Android 17, API 37) on 2026-12-25 with 115% text scaling.
+
+- The signed, minified build installed in place with the same signing certificate and app UID. The APK pulled from the device matched the local SHA-256 below.
+- Tested Sound, Profiles and Settings, including dark and light EVA, palette persistence across an update, the graph, gain buttons and EQ switch. The final layout kept the preset and navigation labels legible at the device's text scale.
+- A private, nonplaying AudioTrack announced its session. Quiet EQ moved from global processing to that session. Android Dynamics Processing readback at 1 kHz tracked the gain buttons from +1.0 to +1.5 dB and back, a graph drag to −4.0 dB and preset restoration to +1.0 dB. Notification Bypass and Resume disabled and re-enabled the effect without changing those gains.
+- Closing the test session returned the running engine to global processing. The previous curve, palette and theme mode were restored. Media volume remained at zero. Audible output and Bluetooth playback were not tested in this run.
+- All 15 JVM tests and six Android 15 emulator tests passed. Debug and release lint each reported zero errors and 19 warnings.
+
+Local APK and captures are under ignored `artifacts/eva-pixel-20261225/`. The installed APK's SHA-256 is
+
+```text
+1a2272cc2ecc1d35522a0bcdbb45f954ed2a9e58057aee3b74345b8743a77384
+```
